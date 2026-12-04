@@ -8,7 +8,8 @@
     body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
     textarea { box-sizing: border-box; display: block; width: 100%; margin: .5rem 0; padding: .5rem; font: inherit; }
     button { padding: .4rem .8rem; font: inherit; }
-    pre { white-space: pre-wrap; }
+    #result p { margin: .5rem 0; }
+    #draft { white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -18,18 +19,56 @@
     <textarea id="message" rows="4"></textarea>
     <button type="submit">Разобрать заявку</button>
   </form>
-  <pre id="result" aria-live="polite"></pre>
+  <section id="result" aria-live="polite">
+    <p id="notice" hidden></p>
+    <p id="topic" hidden></p>
+    <p id="draft" hidden></p>
+  </section>
   <script type="module">
     const form = document.querySelector("form");
-    const result = document.querySelector("#result");
+    const notice = document.querySelector("#notice");
+    const topic = document.querySelector("#topic");
+    const draft = document.querySelector("#draft");
+    const TOPIC_LABELS = {
+      delivery: "Доставка",
+      pricing: "Цена",
+      other: "Другое",
+    };
+
+    function show(noticeText, topicText, draftText) {
+      notice.textContent = noticeText;
+      topic.textContent = topicText;
+      draft.textContent = draftText;
+      notice.hidden = noticeText === "";
+      topic.hidden = topicText === "";
+      draft.hidden = draftText === "";
+    }
+
+    // Успех показывает тему и черновик. Сбой и плохой ввод стирают прошлый черновик.
+    function renderResult(payload) {
+      if (payload?.status === "ready") {
+        const label = TOPIC_LABELS[payload.topic] ?? payload.topic;
+        show("", `Тема: ${label}`, payload.draft ?? "");
+        return;
+      }
+      const message = payload?.status === "manual_review"
+        ? "Автоматически разобрать заявку не получилось. Ответьте клиенту вручную."
+        : "Текст заявки не подходит. Введите непустую строку.";
+      show(message, "", "");
+    }
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const reply = await fetch("/api/triage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: document.querySelector("#message").value }),
-      });
-      result.textContent = JSON.stringify(await reply.json(), null, 2);
+      try {
+        const reply = await fetch("/api/triage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: document.querySelector("#message").value }),
+        });
+        renderResult(await reply.json());
+      } catch {
+        show("Не удалось связаться с сервером.", "", "");
+      }
     });
   </script>
 </body>
